@@ -18,7 +18,10 @@ export function openJournal(directory) {
     'recorded TEXT NOT NULL, body TEXT NOT NULL)',
     '; CREATE TABLE IF NOT EXISTS objects (digest TEXT PRIMARY KEY, bytes BLOB NOT NULL)',
     '; CREATE TABLE IF NOT EXISTS active_issue (singleton INTEGER PRIMARY KEY CHECK(singleton=1),',
-    'number INTEGER NOT NULL REFERENCES issues(number))'
+    'number INTEGER NOT NULL REFERENCES issues(number))',
+    '; CREATE TABLE IF NOT EXISTS volume_intakes (',
+    'sequence INTEGER PRIMARY KEY, case_id TEXT NOT NULL, recorded TEXT NOT NULL, body TEXT NOT NULL)',
+    '; CREATE INDEX IF NOT EXISTS volume_scope ON volume_intakes(case_id,sequence)'
   ].join(' '));
   return db;
 }
@@ -95,4 +98,36 @@ export function summarizeReviews(db, caseId, pair) {
     counts[status.state] += 1;
   }
   return { statuses, counts, events: rows.length };
+}
+
+export function recordVolumeIntake(db, caseId, result) {
+  return transaction(db, () => {
+    const recorded = new Date().toISOString();
+    const body = {
+      caseId,
+      recorded,
+      unchanged: result.unchanged,
+      merged: result.merged,
+      skipped: result.skipped,
+      volume: result.volume
+    };
+    const insert = [
+      'INSERT INTO volume_intakes(case_id,recorded,body)',
+      'VALUES(?,?,?)'
+    ].join(' ');
+    const row = db.prepare(insert).run(caseId, recorded, JSON.stringify(body));
+    return { ...body, sequence: Number(row.lastInsertRowid) };
+  });
+}
+
+export function readVolumeIntakes(db, caseId) {
+  const sql = [
+    'SELECT sequence, body, recorded FROM volume_intakes',
+    'WHERE case_id=? ORDER BY sequence DESC'
+  ].join(' ');
+  return db.prepare(sql).all(caseId).map(row => ({
+    ...JSON.parse(row.body),
+    sequence: row.sequence,
+    recorded: row.recorded
+  }));
 }

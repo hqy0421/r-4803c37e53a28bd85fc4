@@ -9,7 +9,7 @@ import { currentPublication, openActiveEntry } from '../release/publication.mjs'
 const web = new URL('../web/', import.meta.url);
 const assets = new Set([
   'index.html', 'app.mjs', 'dom.mjs', 'cases.mjs', 'inspect.mjs',
-  'review.mjs', 'releases.mjs', 'packets.mjs', 'replay.mjs', 'theme.css'
+  'review.mjs', 'releases.mjs', 'packets.mjs', 'replay.mjs', 'volume.mjs', 'theme.css'
 ]);
 const contentTypes = {
   '.html': mediaTypes.page,
@@ -138,6 +138,9 @@ async function writeApi(workspace, request, response, parts) {
   if (parts.length === 4) {
     if (operation === 'decide') {
       return json(response, 201, await workspace.decide(id, data));
+    }
+    if (operation === 'supplement') {
+      return json(response, 201, await workspace.supplement(id, data));
     }
     if (operation === 'preview') {
       return result(response, await workspace.preview(id, data));

@@ -1,15 +1,16 @@
-import { mkdir, readdir, readFile, writeFile, rename, rm, mkdtemp } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile, rename, rm, mkdtemp, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { compileBuild, scenarios } from '../../build/compile.mjs';
 import { collectBuild } from '../evidence/collect.mjs';
 import { replayPair } from '../evidence/replay.mjs';
+import { mergeSupplement } from '../evidence/volume.mjs';
 import { comparePair, pairSummary, slotDossier, readExcerpt } from '../parity/report.mjs';
 import { dependencyTable, inspectContents } from '../parity/inspection.mjs';
 import { label, token, ContractError } from '../evidence/contract.mjs';
 import { DecisionError, requireCard } from '../review/decisions.mjs';
-import { openJournal, readDecisions, reviewHistory, summarizeReviews, writeDecision } from '../review/journal.mjs';
+import { openJournal, readDecisions, reviewHistory, summarizeReviews, writeDecision, recordVolumeIntake, readVolumeIntakes } from '../review/journal.mjs';
 import { activeNumber, dispatch, history, archivedFile, compareIssues } from '../release/archive.mjs';
 import { planRelease } from '../release/admission.mjs';
 import { inspectReceipt, verifyArchive } from '../release/receipt.mjs';
@@ -105,7 +106,27 @@ export class Workspace {
       spec,
       ...pairSummary(pair),
       reviews: summarizeReviews(this.db, id, pair),
+      volumes: readVolumeIntakes(this.db, id),
       active: activeNumber(this.db)
+    };
+  }
+
+  async supplement(id, input) {
+    token(id, 'case');
+    const directory = join(this.root, 'cases', id);
+    try {
+      await lstat(join(directory, 'case.json'));
+    } catch {
+      throw new DecisionError('unknown-case', '没有这份取证案卷');
+    }
+    const candidateDirectory = join(directory, 'candidate');
+    const result = await mergeSupplement(candidateDirectory, input);
+    const recorded = recordVolumeIntake(this.db, id, result);
+    const { pair } = await loadPair(this.root, id);
+    return {
+      ...recorded,
+      pairId: pair.pairId,
+      candidate: pairSummary(pair).candidate
     };
   }
 
